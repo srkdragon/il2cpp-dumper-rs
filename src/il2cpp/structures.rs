@@ -768,7 +768,8 @@ impl Il2CppMethodDefinition {
         let name_index = stream.read_u32()?;
         let declaring_type = read_type_def_idx(stream)?;
         let return_type = read_type_idx(stream)?;
-        let return_parameter_token = read_versioned!(stream, version, 31.0, 999.0, read_i32, 0);
+        // v29.x introduces return_parameter_token in the method definition record.
+        let return_parameter_token = read_versioned!(stream, version, 29.0, 999.0, read_i32, 0);
         let parameter_start = read_param_def_idx(stream)?;
         let custom_attribute_index = read_versioned!(stream, version, 0.0, 24.0, read_i32, 0);
         let generic_container_index = read_gc_idx(stream)?;
@@ -793,7 +794,7 @@ impl Il2CppMethodDefinition {
     pub fn byte_size(version: f64) -> usize {
         if version >= 38.0 { return 0; } // variable-size in v38+ (variable-width indices)
         let mut size = 4 + 4 + 4; // name_index, declaring_type, return_type
-        if version >= 31.0 { size += 4; } // return_parameter_token
+        if version >= 29.0 { size += 4; } // return_parameter_token
         size += 4; // parameter_start
         if version <= 24.0 { size += 4; } // custom_attribute_index
         size += 4; // generic_container_index
@@ -1759,5 +1760,47 @@ impl Il2CppTypeDefinitionSizes {
             static_fields_size: stream.read_u32()?,
             thread_static_fields_size: stream.read_u32()?,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn method_definition_v29_1_has_return_parameter_token() {
+        set_index_widths(IndexWidths::default());
+
+        let mut data = Vec::new();
+        for value in [
+            0x0000005A_u32, // name_index
+            0x00000001_u32, // declaring_type
+            0x00007FEC_u32, // return_type
+            0x08000000_u32, // return_parameter_token
+            0xFFFFFFFF_u32, // parameter_start
+            0xFFFFFFFF_u32, // generic_container_index
+            0x06000001_u32, // token
+        ] {
+            data.extend_from_slice(&value.to_le_bytes());
+        }
+        for value in [0x1886_u16, 0x0000_u16, 0xFFFF_u16, 0x0000_u16] {
+            data.extend_from_slice(&value.to_le_bytes());
+        }
+
+        let mut stream = BinaryStream::new(data);
+        let def = Il2CppMethodDefinition::read(&mut stream, 29.1).unwrap();
+
+        assert_eq!(Il2CppMethodDefinition::byte_size(29.1), 36);
+        assert_eq!(def.name_index, 0x5A);
+        assert_eq!(def.declaring_type, 1);
+        assert_eq!(def.return_type, 0x7FEC);
+        assert_eq!(def.return_parameter_token, 0x08000000);
+        assert_eq!(def.parameter_start, -1);
+        assert_eq!(def.generic_container_index, -1);
+        assert_eq!(def.token, 0x06000001);
+        assert_eq!(def.flags, 0x1886);
+        assert_eq!(def.iflags, 0);
+        assert_eq!(def.slot, 0xFFFF);
+        assert_eq!(def.parameter_count, 0);
     }
 }

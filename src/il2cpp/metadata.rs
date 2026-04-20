@@ -476,7 +476,21 @@ impl Metadata {
         if let Some(cached) = self.string_cache.get(&index) {
             return Ok(cached.clone());
         }
-        let offset = self.header.string_offset as u64 + index as u64;
+        if index < 0 {
+            return Err(crate::error::Error::Other(format!("Negative string index {index}")));
+        }
+
+        let string_base = self.header.string_offset as u64;
+        let string_size = self.header.string_size as u64;
+        let string_index = index as u64;
+        if string_index >= string_size {
+            return Err(crate::error::Error::Other(format!(
+                "String index {} out of bounds (string blob size {})",
+                index, self.header.string_size
+            )));
+        }
+
+        let offset = string_base + string_index;
         let result = self.stream.read_string_to_null_at(offset)?;
         self.string_cache.insert(index, result.clone());
         Ok(result)
