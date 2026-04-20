@@ -3,22 +3,22 @@ use std::process;
 use std::time::Instant;
 
 use clap::Parser;
-use console::{style, Emoji};
+use console::{Emoji, style};
 use dialoguer::{Input, Select};
 use indicatif::{ProgressBar, ProgressStyle};
 
 use il2cpp_dumper::config::Config;
 use il2cpp_dumper::error::Result;
-use il2cpp_dumper::il2cpp::metadata::Metadata;
-use il2cpp_dumper::il2cpp::base::{Il2Cpp, VaSegment};
 use il2cpp_dumper::executor::Il2CppExecutor;
-use il2cpp_dumper::output::decompiler::Il2CppDecompiler;
-use il2cpp_dumper::output::struct_generator::StructGenerator;
 use il2cpp_dumper::formats::elf::Elf;
-use il2cpp_dumper::formats::pe::Pe;
 use il2cpp_dumper::formats::macho::MachO;
 use il2cpp_dumper::formats::nso::Nso;
+use il2cpp_dumper::formats::pe::Pe;
 use il2cpp_dumper::formats::wasm::Wasm;
+use il2cpp_dumper::il2cpp::base::{Il2Cpp, VaSegment};
+use il2cpp_dumper::il2cpp::metadata::Metadata;
+use il2cpp_dumper::output::decompiler::Il2CppDecompiler;
+use il2cpp_dumper::output::struct_generator::StructGenerator;
 
 const MAGIC_METADATA: u32 = 0xFAB11BAF;
 const MAGIC_ELF: u32 = 0x464C457F;
@@ -84,10 +84,7 @@ fn print_banner() {
         style("  Version").dim(),
         style(format!(" v{version}")).magenta().bold()
     );
-    println!(
-        "  {}",
-        style("─────────────────────────────────────").dim()
-    );
+    println!("  {}", style("─────────────────────────────────────").dim());
     println!();
 }
 
@@ -126,17 +123,23 @@ fn print_detection(label: &str) {
 }
 
 fn read_magic_u32(data: &[u8]) -> u32 {
-    if data.len() < 4 { return 0; }
+    if data.len() < 4 {
+        return 0;
+    }
     u32::from_le_bytes([data[0], data[1], data[2], data[3]])
 }
 
 fn read_magic_u16(data: &[u8]) -> u16 {
-    if data.len() < 2 { return 0; }
+    if data.len() < 2 {
+        return 0;
+    }
     u16::from_le_bytes([data[0], data[1]])
 }
 
 fn is_valid_metadata_version(data: &[u8]) -> bool {
-    if data.len() < 8 { return false; }
+    if data.len() < 8 {
+        return false;
+    }
     let ver = i32::from_le_bytes([data[4], data[5], data[6], data[7]]);
     ver > 0 && ver < 200
 }
@@ -151,7 +154,9 @@ fn try_decrypt_metadata(data: &mut Vec<u8>) -> Option<String> {
     let k1 = magic[0] ^ data[0];
     if k1 != 0 && (1..4).all(|i| (magic[i] ^ data[i]) == k1) {
         let mut test = data.clone();
-        for b in test.iter_mut() { *b ^= k1; }
+        for b in test.iter_mut() {
+            *b ^= k1;
+        }
         if is_valid_metadata_version(&test) {
             *data = test;
             return Some(format!("Single-byte XOR (key: 0x{k1:02X})"));
@@ -161,39 +166,66 @@ fn try_decrypt_metadata(data: &mut Vec<u8>) -> Option<String> {
     let key4: [u8; 4] = std::array::from_fn(|i| magic[i] ^ data[i]);
     if key4 != [0u8; 4] && !key4.windows(2).all(|w| w[0] == w[1]) {
         let mut test = data.clone();
-        for (i, b) in test.iter_mut().enumerate() { *b ^= key4[i % 4]; }
+        for (i, b) in test.iter_mut().enumerate() {
+            *b ^= key4[i % 4];
+        }
         if is_valid_metadata_version(&test) {
             *data = test;
-            return Some(format!("4-byte XOR (key: {:02X}{:02X}{:02X}{:02X})",
-                key4[0], key4[1], key4[2], key4[3]));
+            return Some(format!(
+                "4-byte XOR (key: {:02X}{:02X}{:02X}{:02X})",
+                key4[0], key4[1], key4[2], key4[3]
+            ));
         }
     }
 
-    let key8: [u8; 8] = std::array::from_fn(|i| {
-        if i < 4 { magic[i] ^ data[i] } else { data[i] }
-    });
+    let key8: [u8; 8] = std::array::from_fn(|i| if i < 4 { magic[i] ^ data[i] } else { data[i] });
     if key8[0..4] != [0u8; 4] {
         let expected_ver_bytes: Vec<u8> = (4..8).map(|i| data[i] ^ key8[i]).collect();
-        let test_ver = i32::from_le_bytes([expected_ver_bytes[0], expected_ver_bytes[1], expected_ver_bytes[2], expected_ver_bytes[3]]);
+        let test_ver = i32::from_le_bytes([
+            expected_ver_bytes[0],
+            expected_ver_bytes[1],
+            expected_ver_bytes[2],
+            expected_ver_bytes[3],
+        ]);
         if test_ver > 0 && test_ver < 200 {
             let mut test = data.clone();
-            for (i, b) in test.iter_mut().enumerate() { *b ^= key8[i % 8]; }
+            for (i, b) in test.iter_mut().enumerate() {
+                *b ^= key8[i % 8];
+            }
             if is_valid_metadata_version(&test) {
                 *data = test;
-                return Some(format!("8-byte XOR (key: {:02X}{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}{:02X})",
-                    key8[0], key8[1], key8[2], key8[3], key8[4], key8[5], key8[6], key8[7]));
+                return Some(format!(
+                    "8-byte XOR (key: {:02X}{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}{:02X})",
+                    key8[0], key8[1], key8[2], key8[3], key8[4], key8[5], key8[6], key8[7]
+                ));
             }
         }
     }
 
     for key_len in [16usize, 32, 64, 128, 256] {
-        if data.len() < key_len * 2 { continue; }
-        let key: Vec<u8> = (0..key_len).map(|i| if i < 4 { magic[i] ^ data[i] } else { data[i] ^ 0 }).collect();
-        if key[0..4] == [0u8; 4] { continue; }
+        if data.len() < key_len * 2 {
+            continue;
+        }
+        let key: Vec<u8> = (0..key_len)
+            .map(|i| {
+                if i < 4 {
+                    magic[i] ^ data[i]
+                } else {
+                    data[i] ^ 0
+                }
+            })
+            .collect();
+        if key[0..4] == [0u8; 4] {
+            continue;
+        }
         let mut test = data[..8].to_vec();
-        for (i, b) in test.iter_mut().enumerate() { *b ^= key[i % key_len]; }
+        for (i, b) in test.iter_mut().enumerate() {
+            *b ^= key[i % key_len];
+        }
         if &test[0..4] == &magic && is_valid_metadata_version(&test) {
-            for (i, b) in data.iter_mut().enumerate() { *b ^= key[i % key_len]; }
+            for (i, b) in data.iter_mut().enumerate() {
+                *b ^= key[i % key_len];
+            }
             return Some(format!("{key_len}-byte rolling XOR key"));
         }
     }
@@ -205,8 +237,10 @@ fn try_decrypt_metadata(data: &mut Vec<u8>) -> Option<String> {
         }
         if &test[0..4] == &magic && is_valid_metadata_version(&test) {
             *data = test;
-            return Some(format!("Position-dependent XOR (base key: {:02X}{:02X}{:02X}{:02X})",
-                key4[0], key4[1], key4[2], key4[3]));
+            return Some(format!(
+                "Position-dependent XOR (base key: {:02X}{:02X}{:02X}{:02X})",
+                key4[0], key4[1], key4[2], key4[3]
+            ));
         }
     }
 
@@ -217,8 +251,10 @@ fn try_decrypt_metadata(data: &mut Vec<u8>) -> Option<String> {
         }
         if &test[0..4] == &magic && is_valid_metadata_version(&test) {
             *data = test;
-            return Some(format!("Masked position XOR (base key: {:02X}{:02X}{:02X}{:02X})",
-                key4[0], key4[1], key4[2], key4[3]));
+            return Some(format!(
+                "Masked position XOR (base key: {:02X}{:02X}{:02X}{:02X})",
+                key4[0], key4[1], key4[2], key4[3]
+            ));
         }
     }
 
@@ -230,8 +266,10 @@ fn try_decrypt_metadata(data: &mut Vec<u8>) -> Option<String> {
         }
         if &test[0..4] == &magic && is_valid_metadata_version(&test) {
             *data = test;
-            return Some(format!("Header-only XOR ({header_size} bytes, key: {:02X}{:02X}{:02X}{:02X})",
-                key4[0], key4[1], key4[2], key4[3]));
+            return Some(format!(
+                "Header-only XOR ({header_size} bytes, key: {:02X}{:02X}{:02X}{:02X})",
+                key4[0], key4[1], key4[2], key4[3]
+            ));
         }
     }
 
@@ -242,20 +280,26 @@ fn detect_unity_version(data: &[u8]) -> Option<String> {
     let mut best: Option<String> = None;
     let mut i = 0;
     while i + 12 < data.len() {
-        if data[i] == b'2' && data[i + 1] == b'0'
-            && data[i + 2].is_ascii_digit() && data[i + 3].is_ascii_digit()
+        if data[i] == b'2'
+            && data[i + 1] == b'0'
+            && data[i + 2].is_ascii_digit()
+            && data[i + 3].is_ascii_digit()
             && data[i + 4] == b'.'
             && data[i + 5].is_ascii_digit()
         {
             let max_len = std::cmp::min(24, data.len() - i);
-            let end = data[i..i + max_len].iter().position(|&b| {
-                !b.is_ascii_alphanumeric() && b != b'.'
-            }).unwrap_or(max_len);
+            let end = data[i..i + max_len]
+                .iter()
+                .position(|&b| !b.is_ascii_alphanumeric() && b != b'.')
+                .unwrap_or(max_len);
             let candidate = &data[i..i + end];
             if candidate.len() >= 8 && candidate.len() <= 20 {
                 if let Ok(s) = std::str::from_utf8(candidate) {
                     if s.chars().filter(|c| *c == '.').count() == 2
-                        && (s.contains('f') || s.contains('b') || s.contains('a') || s.contains('p'))
+                        && (s.contains('f')
+                            || s.contains('b')
+                            || s.contains('a')
+                            || s.contains('p'))
                         && s.ends_with(|c: char| c.is_ascii_digit())
                     {
                         if best.as_ref().map_or(true, |prev| s > prev.as_str()) {
@@ -273,7 +317,10 @@ fn detect_unity_version(data: &[u8]) -> Option<String> {
 }
 
 fn validate_hex(input: &String) -> std::result::Result<(), String> {
-    let trimmed = input.trim().trim_start_matches("0x").trim_start_matches("0X");
+    let trimmed = input
+        .trim()
+        .trim_start_matches("0x")
+        .trim_start_matches("0X");
     if trimmed.is_empty() {
         return Err("Address cannot be empty".into());
     }
@@ -283,7 +330,10 @@ fn validate_hex(input: &String) -> std::result::Result<(), String> {
 }
 
 fn parse_hex_input(input: &str) -> u64 {
-    let trimmed = input.trim().trim_start_matches("0x").trim_start_matches("0X");
+    let trimmed = input
+        .trim()
+        .trim_start_matches("0x")
+        .trim_start_matches("0X");
     u64::from_str_radix(trimmed, 16).unwrap_or(0)
 }
 
@@ -292,7 +342,9 @@ fn prompt_dump_address() -> Option<u64> {
     println!(
         "  {} {}",
         WARN,
-        style("This appears to be a memory dump file.").yellow().bold()
+        style("This appears to be a memory dump file.")
+            .yellow()
+            .bold()
     );
     println!(
         "  {}",
@@ -308,11 +360,7 @@ fn prompt_dump_address() -> Option<u64> {
         .unwrap_or_else(|_| "0".into());
 
     let addr = parse_hex_input(&input);
-    if addr != 0 {
-        Some(addr)
-    } else {
-        None
-    }
+    if addr != 0 { Some(addr) } else { None }
 }
 
 fn prompt_manual_addresses() -> Result<(u64, u64)> {
@@ -331,26 +379,39 @@ fn prompt_manual_addresses() -> Result<(u64, u64)> {
     let cr_input: String = Input::new()
         .with_prompt(format!("  {} CodeRegistration (hex)", style("→").cyan()))
         .validate_with(|input: &String| {
-            let trimmed = input.trim().trim_start_matches("0x").trim_start_matches("0X");
+            let trimmed = input
+                .trim()
+                .trim_start_matches("0x")
+                .trim_start_matches("0X");
             if trimmed.is_empty() || trimmed == "0" {
                 return Err("CodeRegistration address is required".to_string());
             }
             validate_hex(input)
         })
         .interact_text()
-        .map_err(|_| il2cpp_dumper::error::Error::Other("Failed to read CodeRegistration input".into()))?;
+        .map_err(|_| {
+            il2cpp_dumper::error::Error::Other("Failed to read CodeRegistration input".into())
+        })?;
 
     let mr_input: String = Input::new()
-        .with_prompt(format!("  {} MetadataRegistration (hex)", style("→").cyan()))
+        .with_prompt(format!(
+            "  {} MetadataRegistration (hex)",
+            style("→").cyan()
+        ))
         .validate_with(|input: &String| {
-            let trimmed = input.trim().trim_start_matches("0x").trim_start_matches("0X");
+            let trimmed = input
+                .trim()
+                .trim_start_matches("0x")
+                .trim_start_matches("0X");
             if trimmed.is_empty() || trimmed == "0" {
                 return Err("MetadataRegistration address is required".to_string());
             }
             validate_hex(input)
         })
         .interact_text()
-        .map_err(|_| il2cpp_dumper::error::Error::Other("Failed to read MetadataRegistration input".into()))?;
+        .map_err(|_| {
+            il2cpp_dumper::error::Error::Other("Failed to read MetadataRegistration input".into())
+        })?;
 
     let cr = parse_hex_input(&cr_input);
     let mr = parse_hex_input(&mr_input);
@@ -388,7 +449,11 @@ fn init_elf(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2Cp
     }
 
     let sp = spinner("Searching for registrations...");
-    let method_count = metadata.method_defs.iter().filter(|m| m.method_index >= 0).count();
+    let method_count = metadata
+        .method_defs
+        .iter()
+        .filter(|m| m.method_index >= 0)
+        .count();
     let type_count = metadata.type_defs.len();
     let image_count = metadata.image_defs.len();
 
@@ -436,7 +501,10 @@ fn init_elf(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2Cp
 
 fn init_pe(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2Cpp> {
     let mut pe = Pe::new(data)?;
-    print_detection(&format!("PE{} format", if pe.is_32bit { "32" } else { "64" }));
+    print_detection(&format!(
+        "PE{} format",
+        if pe.is_32bit { "32" } else { "64" }
+    ));
 
     let version = if config.force_il2cpp_version {
         config.force_version
@@ -455,7 +523,11 @@ fn init_pe(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2Cpp
     }
 
     let sp = spinner("Searching for registrations...");
-    let method_count = metadata.method_defs.iter().filter(|m| m.method_index >= 0).count();
+    let method_count = metadata
+        .method_defs
+        .iter()
+        .filter(|m| m.method_index >= 0)
+        .count();
     let type_count = metadata.type_defs.len();
     let image_count = metadata.image_defs.len();
     let mu_count = metadata.metadata_usages_count;
@@ -473,7 +545,8 @@ fn init_pe(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2Cpp
     }
 
     if cr_addr == 0 || mr_addr == 0 {
-        let mut helper = pe.get_section_helper(method_count, type_count, mu_count, image_count, version);
+        let mut helper =
+            pe.get_section_helper(method_count, type_count, mu_count, image_count, version);
         let code_reg = helper.find_code_registration();
         let metadata_reg = helper.find_metadata_registration();
         sp.finish_and_clear();
@@ -494,13 +567,15 @@ fn init_pe(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2Cpp
     }
 
     let pe_image_base = pe.image_base();
-    let va_segments: Vec<VaSegment> = pe.sections.iter().map(|s| {
-        VaSegment {
+    let va_segments: Vec<VaSegment> = pe
+        .sections
+        .iter()
+        .map(|s| VaSegment {
             vaddr: s.virtual_address as u64 + pe_image_base,
             memsz: s.virtual_size as u64,
             offset: s.pointer_to_raw_data as u64,
-        }
-    }).collect();
+        })
+        .collect();
 
     let mut il2cpp = Il2Cpp::new(pe.stream.clone(), version, pe.is_32bit);
     il2cpp.va_segments = va_segments;
@@ -516,7 +591,7 @@ fn init_pe(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2Cpp
 }
 
 fn init_macho_fat(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2Cpp> {
-    use il2cpp_dumper::formats::macho::{parse_fat, extract_fat_slice, MH_MAGIC_64};
+    use il2cpp_dumper::formats::macho::{MH_MAGIC_64, extract_fat_slice, parse_fat};
 
     let arches = parse_fat(&data)?;
     print_detection(&format!("Fat Mach-O with {} architectures", arches.len()));
@@ -548,7 +623,10 @@ fn init_macho_fat(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result
 fn init_macho(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2Cpp> {
     let magic = read_magic_u32(&data);
     let is_64 = magic == MAGIC_MACHO64;
-    print_detection(&format!("Mach-O {} format", if is_64 { "64-bit" } else { "32-bit" }));
+    print_detection(&format!(
+        "Mach-O {} format",
+        if is_64 { "64-bit" } else { "32-bit" }
+    ));
 
     let mut macho = MachO::new(data, !is_64)?;
 
@@ -562,7 +640,11 @@ fn init_macho(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2
     print_info("IL2CPP Version", &version.to_string());
 
     let sp = spinner("Searching for registrations...");
-    let method_count = metadata.method_defs.iter().filter(|m| m.method_index >= 0).count();
+    let method_count = metadata
+        .method_defs
+        .iter()
+        .filter(|m| m.method_index >= 0)
+        .count();
     let type_count = metadata.type_defs.len();
     let image_count = metadata.image_defs.len();
     let mu_count = metadata.metadata_usages_count;
@@ -591,7 +673,8 @@ fn init_macho(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2
     }
 
     if cr_addr == 0 || mr_addr == 0 {
-        let mut helper = macho.get_section_helper(method_count, type_count, mu_count, image_count, version);
+        let mut helper =
+            macho.get_section_helper(method_count, type_count, mu_count, image_count, version);
         let code_reg = helper.find_code_registration();
         let metadata_reg = helper.find_metadata_registration();
         sp.finish_and_clear();
@@ -611,13 +694,15 @@ fn init_macho(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2
         mr_addr = mr;
     }
 
-    let va_segments: Vec<VaSegment> = macho.segments.iter().map(|s| {
-        VaSegment {
+    let va_segments: Vec<VaSegment> = macho
+        .segments
+        .iter()
+        .map(|s| VaSegment {
             vaddr: s.vmaddr,
             memsz: s.vmsize,
             offset: s.fileoff,
-        }
-    }).collect();
+        })
+        .collect();
 
     let mut il2cpp = Il2Cpp::new(macho.stream.clone(), version, macho.is_32bit);
     il2cpp.va_segments = va_segments;
@@ -625,10 +710,14 @@ fn init_macho(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2
 
     if macho.is_32bit {
         for ptr in il2cpp.method_pointers.iter_mut() {
-            if *ptr > 0 { *ptr -= 1; }
+            if *ptr > 0 {
+                *ptr -= 1;
+            }
         }
         for ptr in il2cpp.custom_attribute_generators.iter_mut() {
-            if *ptr > 0 { *ptr -= 1; }
+            if *ptr > 0 {
+                *ptr -= 1;
+            }
         }
     }
 
@@ -649,12 +738,17 @@ fn init_nso(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2Cp
     print_info("IL2CPP Version", &version.to_string());
 
     let sp = spinner("Searching for registrations...");
-    let method_count = metadata.method_defs.iter().filter(|m| m.method_index >= 0).count();
+    let method_count = metadata
+        .method_defs
+        .iter()
+        .filter(|m| m.method_index >= 0)
+        .count();
     let type_count = metadata.type_defs.len();
     let image_count = metadata.image_defs.len();
     let mu_count = metadata.metadata_usages_count;
 
-    let mut helper = nso.get_section_helper(method_count, type_count, mu_count, image_count, version);
+    let mut helper =
+        nso.get_section_helper(method_count, type_count, mu_count, image_count, version);
     let code_reg = helper.find_code_registration();
     let metadata_reg = helper.find_metadata_registration();
     sp.finish_and_clear();
@@ -669,7 +763,11 @@ fn init_nso(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2Cp
 
     let stream_len = nso.stream.data().len() as u64;
     let mut il2cpp = Il2Cpp::new(nso.stream.clone(), version, nso.is_32bit);
-    il2cpp.va_segments = vec![VaSegment { vaddr: 0, memsz: stream_len, offset: 0 }];
+    il2cpp.va_segments = vec![VaSegment {
+        vaddr: 0,
+        memsz: stream_len,
+        offset: 0,
+    }];
     il2cpp.init(cr_addr, mr_addr, &|addr| nso.map_vatr(addr))?;
     Ok(il2cpp)
 }
@@ -688,12 +786,17 @@ fn init_wasm(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2C
     print_info("IL2CPP Version", &version.to_string());
 
     let sp = spinner("Searching for registrations...");
-    let method_count = metadata.method_defs.iter().filter(|m| m.method_index >= 0).count();
+    let method_count = metadata
+        .method_defs
+        .iter()
+        .filter(|m| m.method_index >= 0)
+        .count();
     let type_count = metadata.type_defs.len();
     let image_count = metadata.image_defs.len();
     let mu_count = metadata.metadata_usages_count;
 
-    let mut helper = wasm.get_section_helper(method_count, type_count, mu_count, image_count, version);
+    let mut helper =
+        wasm.get_section_helper(method_count, type_count, mu_count, image_count, version);
     let code_reg = helper.find_code_registration();
     let metadata_reg = helper.find_metadata_registration();
     sp.finish_and_clear();
@@ -708,7 +811,11 @@ fn init_wasm(data: Vec<u8>, metadata: &Metadata, config: &Config) -> Result<Il2C
 
     let stream_len = wasm.stream.data().len() as u64;
     let mut il2cpp = Il2Cpp::new(wasm.stream.clone(), version, wasm.is_32bit);
-    il2cpp.va_segments = vec![VaSegment { vaddr: 0, memsz: stream_len, offset: 0 }];
+    il2cpp.va_segments = vec![VaSegment {
+        vaddr: 0,
+        memsz: stream_len,
+        offset: 0,
+    }];
     il2cpp.init(cr_addr, mr_addr, &|addr| wasm.map_vatr(addr))?;
     Ok(il2cpp)
 }
@@ -751,7 +858,10 @@ fn run() -> Result<()> {
 
     let config = if let Some(config_path) = &cli.config {
         Config::load_from_file(config_path).unwrap_or_else(|e| {
-            print_warn(&format!("Failed to load config from {}: {}", config_path, e));
+            print_warn(&format!(
+                "Failed to load config from {}: {}",
+                config_path, e
+            ));
             Config::default()
         })
     } else if std::path::Path::new("config.json").exists() {
@@ -768,7 +878,10 @@ fn run() -> Result<()> {
     while base_dir.join(format!("Dump{dump_num}")).exists() {
         dump_num += 1;
     }
-    let output_dir = base_dir.join(format!("Dump{dump_num}")).to_string_lossy().to_string();
+    let output_dir = base_dir
+        .join(format!("Dump{dump_num}"))
+        .to_string_lossy()
+        .to_string();
     fs::create_dir_all(&output_dir).ok();
     println!(
         "  {}{} {}",
@@ -820,21 +933,24 @@ fn run() -> Result<()> {
                     style(&scheme).yellow().bold()
                 );
             }
-            None => return Err(il2cpp_dumper::error::Error::Other(
-                format!("Invalid metadata file (magic: 0x{metadata_magic:08X}). Encryption not recognized.")
-            )),
+            None => {
+                return Err(il2cpp_dumper::error::Error::Other(format!(
+                    "Invalid metadata file (magic: 0x{metadata_magic:08X}). Encryption not recognized."
+                )));
+            }
         }
     }
 
     let sp = spinner("Parsing metadata structures...");
-    let mut metadata = Metadata::new_with_unity_version(
-        metadata_bytes,
-        unity_version_str.as_deref(),
-    )?;
+    let mut metadata =
+        Metadata::new_with_unity_version(metadata_bytes, unity_version_str.as_deref())?;
     sp.finish_and_clear();
     print_info("Metadata Version", &metadata.version.to_string());
     print_info("Type Definitions", &format!("{}", metadata.type_defs.len()));
-    print_info("Method Definitions", &format!("{}", metadata.method_defs.len()));
+    print_info(
+        "Method Definitions",
+        &format!("{}", metadata.method_defs.len()),
+    );
 
     println!();
     println!(
@@ -854,9 +970,9 @@ fn run() -> Result<()> {
         "wasm" => init_wasm(il2cpp_bytes, &metadata, &config)?,
         _ => {
             let magic = read_magic_u32(&il2cpp_bytes);
-            return Err(il2cpp_dumper::error::Error::Other(
-                format!("Unsupported binary format (magic: 0x{magic:08X})")
-            ));
+            return Err(il2cpp_dumper::error::Error::Other(format!(
+                "Unsupported binary format (magic: 0x{magic:08X})"
+            )));
         }
     };
 
@@ -866,7 +982,8 @@ fn run() -> Result<()> {
             if byval_idx < il2cpp.types.len() {
                 let il2cpp_type = &il2cpp.types[byval_idx];
                 let type_handle = il2cpp_type.type_handle();
-                il2cpp.image_base = type_handle.wrapping_sub(metadata.header.type_definitions_offset as u64);
+                il2cpp.image_base =
+                    type_handle.wrapping_sub(metadata.header.type_definitions_offset as u64);
             }
         }
     }
@@ -881,9 +998,16 @@ fn run() -> Result<()> {
     let sp_dump = spinner("Generating dump.cs...");
     let mut executor = Il2CppExecutor::new(&metadata, &mut il2cpp)?;
 
-    Il2CppDecompiler::decompile(&mut executor, &mut metadata, &mut il2cpp, &config, &output_dir, |msg| {
-        sp_dump.set_message(msg.to_string());
-    })?;
+    Il2CppDecompiler::decompile(
+        &mut executor,
+        &mut metadata,
+        &mut il2cpp,
+        &config,
+        &output_dir,
+        |msg| {
+            sp_dump.set_message(msg.to_string());
+        },
+    )?;
     sp_dump.finish_and_clear();
     print_success("dump.cs generated");
 
@@ -895,13 +1019,21 @@ fn run() -> Result<()> {
         il2cpp_dumper::output::embedded_scripts::write_scripts(std::path::Path::new(&output_dir))?;
         sp.finish_and_clear();
         print_success("script.json, il2cpp.h, stringliteral.json generated");
-        generated_files.extend(["script.json".into(), "il2cpp.h".into(), "stringliteral.json".into()]);
+        generated_files.extend([
+            "script.json".into(),
+            "il2cpp.h".into(),
+            "stringliteral.json".into(),
+        ]);
     }
 
     if config.generate_dummy_dll {
         let sp = spinner("Generating dummy DLLs...");
         il2cpp_dumper::output::dummy_assembly_generator::generate_dummy_dlls(
-            &mut executor, &mut metadata, &mut il2cpp, &config, &output_dir,
+            &mut executor,
+            &mut metadata,
+            &mut il2cpp,
+            &config,
+            &output_dir,
         )?;
         sp.finish_and_clear();
         print_success("Dummy DLL files generated");
@@ -912,7 +1044,11 @@ fn run() -> Result<()> {
         let sp = spinner("Generating generics dump...");
         let generics_path = std::path::Path::new(&output_dir).join("generics_dump.txt");
         if let Err(e) = il2cpp_dumper::output::generics::dump_generics(
-            &generics_path.to_string_lossy(), &mut metadata, &mut il2cpp, &mut executor, &config
+            &generics_path.to_string_lossy(),
+            &mut metadata,
+            &mut il2cpp,
+            &mut executor,
+            &config,
         ) {
             sp.finish_and_clear();
             print_warn(&format!("Failed to generate generics_dump.txt: {}", e));
@@ -956,7 +1092,9 @@ fn run() -> Result<()> {
         "  {}{} {}",
         ROCKET,
         style("Elapsed:").dim(),
-        style(format!("{:.2}s", elapsed.as_secs_f64())).magenta().bold()
+        style(format!("{:.2}s", elapsed.as_secs_f64()))
+            .magenta()
+            .bold()
     );
     println!(
         "  {}",
@@ -970,11 +1108,7 @@ fn run() -> Result<()> {
 fn main() {
     if let Err(e) = run() {
         eprintln!();
-        eprintln!(
-            "  {} {}",
-            style("✗ ERROR:").red().bold(),
-            style(&e).red()
-        );
+        eprintln!("  {} {}", style("✗ ERROR:").red().bold(), style(&e).red());
         eprintln!();
         process::exit(1);
     }

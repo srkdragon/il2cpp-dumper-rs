@@ -2,6 +2,7 @@ pub fn generic_header() -> &'static str {
     r#"typedef void(*Il2CppMethodPointer)();
 
 struct MethodInfo;
+struct Il2CppArray;
 
 struct VirtualInvokeData
 {

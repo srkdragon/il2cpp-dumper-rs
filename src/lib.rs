@@ -1,10 +1,10 @@
-pub mod error;
 pub mod config;
-pub mod io;
-pub mod il2cpp;
+pub mod disassembler;
+pub mod error;
+pub mod executor;
 pub mod formats;
+pub mod il2cpp;
+pub mod io;
+pub mod output;
 pub mod search;
 pub mod utils;
-pub mod executor;
-pub mod output;
-pub mod disassembler;
