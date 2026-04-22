@@ -37,9 +37,51 @@ static KEYWORDS: &[&str] = &[
     "union",
     "class",
     "namespace",
+    "void",
+    "bool",
+    "char",
+    "int",
+    "long",
+    "float",
+    "double",
+    "wchar_t",
+    "__int8",
+    "__int16",
+    "__int32",
+    "__int64",
+    "__uint8",
+    "__uint16",
+    "__uint32",
+    "__uint64",
+    "_int8",
+    "_int16",
+    "_int32",
+    "_int64",
+    "_uint8",
+    "_uint16",
+    "_uint32",
+    "_uint64",
 ];
 
 static SPECIAL_KEYWORDS: &[&str] = &["inline", "near", "far"];
+static MSVC_TYPE_KEYWORDS: &[&str] = &[
+    "__int8",
+    "__int16",
+    "__int32",
+    "__int64",
+    "__uint8",
+    "__uint16",
+    "__uint32",
+    "__uint64",
+    "_int8",
+    "_int16",
+    "_int32",
+    "_int64",
+    "_uint8",
+    "_uint16",
+    "_uint32",
+    "_uint64",
+];
 
 struct StructFieldInfo {
     field_type_name: String,
@@ -1936,6 +1978,31 @@ impl StructGenerator {
                     parent_idx, list, name_map, cache, buf, is_32bit, is_pe,
                 );
             }
+        }
+
+        for field in &info.fields {
+            if field.is_value_type {
+                let field_key = &field.field_type_name;
+                if let Some(&field_idx) = name_map.get(field_key) {
+                    Self::recursion_struct_info(
+                        field_idx, list, name_map, cache, buf, is_32bit, is_pe,
+                    );
+                }
+            }
+        }
+
+        for field in &info.static_fields {
+            if field.is_value_type {
+                let field_key = &field.field_type_name;
+                if let Some(&field_idx) = name_map.get(field_key) {
+                    Self::recursion_struct_info(
+                        field_idx, list, name_map, cache, buf, is_32bit, is_pe,
+                    );
+                }
+            }
+        }
+
+        if let Some(parent_name) = &info.parent {
             writeln!(
                 buf,
                 "struct {}_Fields : {}_Fields {{",
@@ -1965,14 +2032,6 @@ impl StructGenerator {
         }
 
         for field in &info.fields {
-            if field.is_value_type {
-                let field_key = &field.field_type_name;
-                if let Some(&field_idx) = name_map.get(field_key) {
-                    Self::recursion_struct_info(
-                        field_idx, list, name_map, cache, buf, is_32bit, is_pe,
-                    );
-                }
-            }
             if field.is_custom_type {
                 writeln!(
                     buf,
@@ -2058,14 +2117,6 @@ impl StructGenerator {
         if !info.static_fields.is_empty() {
             writeln!(buf, "struct {}_StaticFields {{", info.type_name).ok();
             for field in &info.static_fields {
-                if field.is_value_type {
-                    let field_key = &field.field_type_name;
-                    if let Some(&field_idx) = name_map.get(field_key) {
-                        Self::recursion_struct_info(
-                            field_idx, list, name_map, cache, buf, is_32bit, is_pe,
-                        );
-                    }
-                }
                 if field.is_custom_type {
                     writeln!(
                         buf,
@@ -2231,6 +2282,9 @@ impl StructGenerator {
 }
 
 fn fix_name(name: &str) -> String {
+    if MSVC_TYPE_KEYWORDS.contains(&name) {
+        return format!("{}_", name);
+    }
     if KEYWORDS.contains(&name) {
         return format!("_{}", name);
     }
@@ -2295,4 +2349,16 @@ fn get_method_type_signature(types: &[Il2CppTypeEnum]) -> String {
         });
     }
     sig
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fix_name;
+
+    #[test]
+    fn fix_name_avoids_msvc_intrinsic_type_keywords() {
+        assert_eq!(fix_name("_int32"), "_int32_");
+        assert_eq!(fix_name("__int64"), "__int64_");
+        assert_eq!(fix_name("class"), "_class");
+    }
 }

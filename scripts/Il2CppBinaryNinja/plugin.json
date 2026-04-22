@@ -9,7 +9,7 @@
   "api": [
     "python3"
   ],
-  "description": "Add Il2Cpp structs and method signatures",
+  "description": "Add Il2Cpp structs and method signatures (Binary Ninja 5.x compatible)",
   "longdescription": "",
   "license": {
     "name": "MIT",
@@ -27,7 +27,7 @@
   },
   "dependencies": {
   },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Il2CppDumper contributors",
   "minimumbinaryninjaversion": 3164
 }
